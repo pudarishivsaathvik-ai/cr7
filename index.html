@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SaathvikChatGPT — AI Chat</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#94a3b8; --accent:#10b981; --glass: rgba(255,255,255,0.04);
+      --bubble-user: linear-gradient(135deg,#7c3aed,#06b6d4);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial;background:linear-gradient(180deg,#071029 0%,#071423 100%);color:#e6eef8}
+    .app{display:grid;grid-template-columns:260px 1fr;gap:18px;height:100vh;padding:18px}
+    /* SIDEBAR */
+    .sidebar{background:var(--card);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+    .logo{display:flex;align-items:center;gap:10px}
+    .logo .mark{width:44px;height:44px;background:linear-gradient(135deg,#06b6d4,#7c3aed);border-radius:10px;display:grid;place-items:center;font-weight:700}
+    .logo h1{font-size:16px;margin:0}
+    .btn{background:var(--glass);padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);cursor:pointer;color:var(--muted);display:flex;align-items:center;gap:8px}
+    .btn.primary{background:linear-gradient(90deg,#06b6d4,#7c3aed);color:#001022;font-weight:700;border:none}
+    .nav{display:flex;flex-direction:column;gap:8px}
+    .small{font-size:12px;color:var(--muted)}
+    /* CHAT CARD */
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));border-radius:14px;padding:16px;display:flex;flex-direction:column;height:100%}
+    .chat-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .controls{display:flex;gap:8px;align-items:center}
+    .conversation{flex:1;overflow:auto;padding:8px;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);}
+    .msg{max-width:80%;padding:10px;border-radius:12px;margin:8px 0;line-height:1.4}
+    .msg.user{margin-left:auto;background:var(--bubble-user);color:white;border-bottom-right-radius:4px}
+    .msg.bot{background:rgba(255,255,255,0.03);color:var(--muted);border-bottom-left-radius:4px}
+    .meta{font-size:12px;color:var(--muted);margin-top:6px}
+    .composer{display:flex;gap:8px;margin-top:12px}
+    .composer input{flex:1;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .icon-btn{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:10px;border-radius:10px;color:var(--muted);cursor:pointer}
+    .typing{font-style:italic;color:var(--muted);}
+    /* responsive */
+    @media(max-width:800px){.app{grid-template-columns:1fr;padding:12px}.sidebar{display:none}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="logo">
+        <div class="mark">SC</div>
+        <div>
+          <h1>SaathvikChatGPT</h1>
+          <div class="small">AI project • Demo</div>
+        </div>
+      </div>
+
+      <button class="btn primary" id="newChatBtn">+ New Chat</button>
+
+      <div class="nav">
+        <button class="btn" id="historyBtn">History</button>
+        <button class="btn" id="projectsBtn">Projects</button>
+        <button class="btn" id="libraryBtn">Library</button>
+      </div>
+
+      <div style="margin-top:auto">
+        <div class="small">Model</div>
+        <select id="modelSelect" style="width:100%;margin-top:8px;padding:8px;border-radius:8px;background:transparent;color:inherit;border:1px solid rgba(255,255,255,0.04)">
+          <option value="llama3-8b-8192">llama3-8b-8192</option>
+          <option value="llama3-70b">llama3-70b</option>
+        </select>
+      </div>
+    </aside>
+
+    <main class="card">
+      <div class="chat-top">
+        <div>
+          <strong>Chat with AI</strong>
+          <div class="small">Saathvik’s AI — ready to help</div>
+        </div>
+        <div class="controls">
+          <button class="icon-btn" id="ttsToggle">🔊 TTS</button>
+          <button class="icon-btn" id="clearBtn">Clear</button>
+        </div>
+      </div>
+
+      <div id="conversation" class="conversation"></div>
+
+      <div class="composer">
+        <button id="micBtn" class="icon-btn" title="Voice input">🎤</button>
+        <input id="userInput" placeholder="Type your message..." autocomplete="off" />
+        <button id="sendBtn" class="btn primary">Send</button>
+      </div>
+      <div class="meta" id="status">Ready</div>
+    </main>
+  </div>
+
+  <script>
+    // ----------------------------
+    // CONFIGURATION (DO NOT EXPOSE REAL KEYS PUBLICLY)
+    // ----------------------------
+    // There are two safe options:
+    // A) Use a backend/proxy to keep your API key secret. Set USE_PROXY = true and implement the server endpoint.
+    // B) If you want to test locally only (not recommended for production), you can set USE_PROXY = false and paste your key below temporarily.
+
+    const USE_PROXY = true; // recommended: true
+    const PROXY_ENDPOINT = '/.netlify/functions/groq'; // example serverless endpoint for GitHub Pages you can use Netlify/Vercel functions
+
+    // If you absolutely must test from browser, put your key here locally (NOT in GitHub!).
+    const INSECURE_CLIENT_KEY = "REPLACE_WITH_YOUR_KEY_IF_TESTING_LOCAL_ONLY";
+
+    // ----------------------------
+    // UI & state
+    // ----------------------------
+    const convo = document.getElementById('conversation');
+    const input = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const micBtn = document.getElementById('micBtn');
+    const ttsToggle = document.getElementById('ttsToggle');
+    const modelSelect = document.getElementById('modelSelect');
+    const status = document.getElementById('status');
+
+    let ttsEnabled = false;
+    let isTyping = false;
+
+    function addMessage(role, text){
+      const d = document.createElement('div');
+      d.className = 'msg ' + (role==='user'?'user':'bot');
+      d.innerHTML = text.replace(/\n/g,'<br>');
+      convo.appendChild(d);
+      convo.scrollTop = convo.scrollHeight;
+      return d;
+    }
+
+    function setStatus(txt){ status.textContent = txt }
+
+    // Typing animation helper
+    function showTyping(){
+      isTyping = true; const el = addMessage('bot','<span class="typing">AI is typing<span id="dots">.</span></span>');
+      let dots = 0; const iv = setInterval(()=>{ if(!isTyping){clearInterval(iv);el.remove();return} dots=(dots+1)%4; const span = el.querySelector('#dots'); if(span) span.textContent='.'.repeat(dots); },400);
+      return ()=>{ isTyping=false }
+    }
+
+    // ----------------------------
+    // Voice input
+    // ----------------------------
+    let recognition;
+    if('webkitSpeechRecognition' in window || 'SpeechRecognition' in window){
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SR();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.onresult = (e)=>{ const txt = e.results[0][0].transcript; input.value = txt; sendMessage(); }
+      recognition.onerror = (e)=>{ console.log('voice error',e); }
+    } else {
+      micBtn.disabled = true; micBtn.title='Voice not supported';
+    }
+
+    micBtn.addEventListener('click', ()=>{
+      if(!recognition) return;
+      try{ recognition.start(); setStatus('Listening...') }catch(e){console.error(e)}
+    })
+
+    // ----------------------------
+    // Text-to-speech
+    // ----------------------------
+    ttsToggle.addEventListener('click', ()=>{ ttsEnabled = !ttsEnabled; ttsToggle.style.opacity = ttsEnabled?1:0.7; ttsToggle.textContent = ttsEnabled? '🔊 TTS ON':'🔊 TTS'; })
+
+    function speak(text){
+      if(!ttsEnabled) return;
+      if('speechSynthesis' in window){
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang='en-US';
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(u);
+      }
+    }
+
+    // ----------------------------
+    // Send message -> API
+    // ----------------------------
+    sendBtn.addEventListener('click', sendMessage);
+    input.addEventListener('keydown', e=>{ if(e.key==='Enter') sendMessage(); })
+
+    async function sendMessage(){
+      const txt = input.value.trim(); if(!txt) return;
+      addMessage('user', txt); input.value='';
+
+      // show typing
+      const stopTyping = showTyping(); setStatus('Contacting model...');
+
+      try{
+        const model = modelSelect.value;
+        let resBody;
+        if(USE_PROXY){
+          // Call your backend proxy. Implement a serverless function to add your GROQ key server-side.
+          const r = await fetch(PROXY_ENDPOINT, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ model, messages:[{role:'user',content:txt}] }) });
+          if(!r.ok) throw new Error('Proxy error: '+r.status);
+          resBody = await r.json();
+        } else {
+          // INSECURE: Browser call with your key (only for very short local testing)
+          const apiKey = INSECURE_CLIENT_KEY;
+          const r = await fetch('https://api.groq.com/openai/v1/chat/completions',{
+            method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
+            body: JSON.stringify({ model, messages:[{role:'user',content:txt}] })
+          });
+          if(!r.ok) throw new Error('API error: '+r.status);
+          resBody = await r.json();
+        }
+
+        // attempt to extract assistant text
+        const aiText = (resBody.choices && resBody.choices[0] && (resBody.choices[0].message?.content || resBody.choices[0].text)) || JSON.stringify(resBody);
+        stopTyping(); setStatus('Done');
+        const botEl = addMessage('bot', aiText);
+        speak(stripHtml(aiText));
+      } catch(err){ console.error(err); stopTyping(); setStatus('Error: '+err.message); addMessage('bot', 'Sorry — an error occurred: '+err.message) }
+    }
+
+    function stripHtml(html){ const div=document.createElement('div'); div.innerHTML=html; return div.textContent || div.innerText || '' }
+
+    // ----------------------------
+    // UI controls
+    // ----------------------------
+    document.getElementById('newChatBtn').addEventListener('click', ()=>{ convo.innerHTML=''; setStatus('New chat'); })
+    document.getElementById('clearBtn').addEventListener('click', ()=>{ convo.innerHTML=''; setStatus('Cleared') })
+
+    // quick demo pre-fill
+    addMessage('bot','Hello! I am Saathvik\'s AI. Try asking me to explain a coding concept or make a small program.');
+
+    // ----------------------------
+    // Helpful dev notes shown in console
+    // ----------------------------
+    console.log('\nSaathvikChatGPT — running. Important: DO NOT commit your API keys to GitHub.\nIf you want a ready proxy for GitHub Pages, deploy a small serverless function (Netlify/Vercel) that takes POST requests and forwards them to Groq with your secret key.\nExample serverless endpoint path used in this page: '+PROXY_ENDPOINT+'\n');
+  </script>
+</body>
+</html>
